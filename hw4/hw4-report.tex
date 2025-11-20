@@ -1,0 +1,173 @@
+\documentclass{article}
+
+\input{header}
+
+\title{DSGA 1011: Assignment 4}
+
+\author{Full Name \\ Net ID}
+
+\date{}
+
+
+\colmfinalcopy
+\begin{document}
+\maketitle
+% \section*{Part I. Q1} No written element, submit \texttt{out\_original.txt}  to autograder.
+\section*{Q0. 1.}
+github.com/dlee449/hw4 \textcolor{gray}{TODO}
+\section*{Q2. 1.}
+I designed a transformation of the dataset using synonym replacement and adding typos into sentences. With $15\%$ probability I inserted a QWERTY-style typo by replacing a random character with one of its keyboard neighbors, and with $35\%$ probability I swap the word with a synonym sampled from the most frequent WordNet synset. To keep the sentences grammatical and preventing from generating random gibberish using reasonable probabilities, I maintain a stop-list of immutable tokens (articles, short prepositions, pronouns, auxiliaries, HTML markers) and I skipped tokens that begin with an uppercase letter so names like ``James Bond'' remain intact. In addition, I added a dropping of space with probability of $10\%$ to have occasions of missing a space.
+% \section*{Part I. Q2. 2. No written element, submit \texttt{out\_transformed.txt} to autograder. }
+\section*{Q3. 1}
+\textbf{Report \& Analysis}
+    \begin{itemize}
+        \item Original training (evaluated on the IMDB test set): $\text{Acc}_{\text{orig test}} = 0.9312$ and $\text{Acc}_{\text{trans test}} = 0.8766$. Augmented training (original + 5k transformed reviews): $\text{Acc}_{\text{orig test}} = 0.9307$ and $\text{Acc}_{\text{trans test}} = 0.8979$.
+        \item (1) Yes—the transformed-test accuracy rose from $87.66\%$ to $89.79\%$ (\textasciitilde2.1 point gain) after data augmentation. (2) Performance on the original test set slightly diminished (0.9312 vs. 0.9307).
+        \item Exposure to noisy, synonym/typo-shifted reviews during training teaches the classifier to focus on higher-level semantics instead of surface-level lexical cues, so it generalizes better to the transformed distribution while retaining well on its ability to recognize the untouched reviews.
+        \item Limitation: the handcrafted synonym/typo rules only mimic a narrow part of possible OOD shifts and even introduces some unrealistic errors. If the real OOD differs such as including sarcasm, this augmentation will not prepare the model in those characteristics.
+    \end{itemize}
+\section*{Part II. Q4}
+% 
+% \section{Data Statistics and Processing (8pt)}
+
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Statistics Name & Train & Dev \\
+\midrule
+Number of examples & 4225 & 466 \\
+Mean sentence length & 28.10 & 28.07 \\
+Mean SQL query length & 157.91 & 153.21  \\
+Max sentence length & 70 & 54 \\
+Max SQL query length & 402 & 368 \\
+Vocabulary size (natural language) & 797 & 471  \\
+Vocabulary size (SQL) & 462 & 328  \\
+\bottomrule
+\end{tabular}
+\caption{Data statistics before any pre-processing (zero-shot, no prompt prefix).}
+\label{tab:data_stats_before}
+\end{table}
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Statistics Name & Train & Dev \\
+\midrule
+\multicolumn{3}{l}{\textbf{T5 fine-tuned model (with 2-shot prompting)}} \\
+Mean sentence length & 396.10 & 396.07 \\
+Mean SQL query length & 157.91 & 153.21  \\
+Max sentence length & 438 & 422 \\
+Max SQL query length & 402 & 368 \\
+Vocabulary size (natural language) & 838 & 516  \\
+Vocabulary size (SQL) & 462 & 328  \\
+\bottomrule
+\end{tabular}
+\caption{Data statistics after pre-processing with 2-shot prompting.}
+\label{tab:data_stats_after}
+\end{table}
+
+
+
+\newpage
+
+
+
+
+\section*{Q5}\label{sec:t5}
+
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{p{3cm}p{11.5cm}}
+\toprule
+\textbf{Design choice} & \textbf{Description} \\
+\midrule
+\textbf{Data processing} & \textbf{Preprocessing:} Simplified the SQL syntax by removing redundant clauses (\texttt{AND 1 = 1}), converting SQL comparison operators to natural language equivalents (\texttt{>=} $\to$ ``greater than or equal to''), and lowercasing all text. Removed table declarations from the \texttt{FROM} clause (e.g., \texttt{FROM flight flight\_1} $\to$ \texttt{FROM flight\_1}). \\
+& \textbf{Postprocessing (Decoding):} Reversed all preprocessing steps: decoded numbers, restored table declarations in \texttt{FROM} clauses, removed unused/hallucinated tables, converted natural language operators back to SQL symbols, uppercased SQL keywords and strings within quotes, balanced any unmatched parentheses, and normalized quote characters and spacing. \\
+\midrule
+\textbf{Tokenization} & Used the default \texttt{T5TokenizerFast} from \texttt{google-t5/t5-small} without modification. The encoder input uses \textbf{2-shot prompts} (Question/Answer pairs) preceded by two demonstration examples. The decoder targets are the preprocessed SQL queries. Only default T5 tokens (\texttt{<pad>}, \texttt{</s>}) were used. \\
+\midrule
+\textbf{Architecture} & Fine-tuned the pretrained \textbf{T5-small} model (6 encoder, 6 decoder layers) using \textbf{selective layer freezing}. The first 4 encoder layers were frozen to leverage pretrained representations, while all 6 decoder layers remained fully trainable. \\
+\midrule
+\textbf{Hyperparameters} & Learning rate: $5\mathrm{e}{-4}$ \\
+& Batch size: 16 \\
+& Optimizer: AdamW \\
+& Scheduler: Cosine (with 0 warmup epoch) \\
+& Max epochs: 15, Early stopping patience: 2 epochs \\
+& Regularization: Label smoothing (0.1), Weight decay (0.01) \\
+& Inference: Beam search (5 beams), No-repeat n-gram size (7) \\
+\bottomrule
+\end{tabular}
+\caption{Details of the T5-small fine-tuning configuration for the Text-to-SQL task.}
+\label{tab:t5_config_sql}
+\end{table}
+
+
+
+
+
+
+\section*{Q6. }
+
+\paragraph{Quantitative Results:} 
+\begin{table}[h!]
+\centering
+\begin{tabular}{lcc}
+  \toprule
+  System & Query EM & F1 score\\
+  \midrule
+  \multicolumn{3}{l}{\textbf{Dev Results}} \\
+  \midrule
+  
+  \multicolumn{3}{l}{\textbf{T5 fine-tuned}} \\
+  Full model & 18.45 & 41.42 \\
+  \midrule
+  \multicolumn{3}{l}{\textbf{Test Results}} \\
+  \midrule
+  T5 fine-tuning & 0.00 & 36.59 \\
+  \bottomrule
+\end{tabular}  
+\caption{Development and test results. \textcolor{gray}{Use this table to report quantitative results for both dev and test results.}}
+\label{tab:results}
+\end{table}
+
+Dev: loss $=0.1142$, record EM $=48.79\%$, record F1 $=41.42\%$, error rate $=27.90\%$. Test: record EM $=31.02\%$, record F1 $=36.59\%$, but SQL-level EM dropped to $0\%$ even when record metrics partially matched.
+
+\paragraph{Qualitative Error Analysis:}
+The most critical errors identified are:
+\begin{itemize}
+    \item \textbf{Temporal Drift}: The decoder incorrectly generates specific date, month, or year literals for time-sensitive phrases (e.g., ``tomorrow,'' ``on friday''). This causes the emitted SQL query to incorrectly constrain the \texttt{year/month/day} or \texttt{arrival/departure\_time} fields away from the expected reference.
+    \item \textbf{Missing Stopover Constraints}: The model fails to ground routing requirements specified by keywords like ``through'' or ``nonstop.'' Necessary joins to the \texttt{flight\_stop} table and predicates that filter the stop city are ignored, defaulting to an incorrect direct flight.
+    \item \textbf{Answer-Type Mismatch}: The decoder incorrectly defaults to selecting the generic \texttt{flight\_id}. This yields the wrong columns or tables in the output, resulting in an incorrect answer.
+\end{itemize}
+
+\begin{landscape}
+\begin{table}
+  \centering
+  \begin{tabular}{p{3cm}p{16.5cm}} 
+    \toprule
+    \textbf{Error Type}& \textbf{Example of Error} \\
+    \midrule
+    \textbf{Temporal Drift}  & \textbf{NL:} ``what flights are available tomorrow from denver to philadelphia''\\ \textbf{Gold:} pins \texttt{date\_day} = 1991-01-20\\ \textbf{Model:} rewrites the literal as 1991-07-23 \\
+    \midrule
+    \textbf{Missing Stopover Constraints} & \textbf{NL:} ``i'd like to fly from philadelphia to san francisco through dallas''\\ \textbf{Gold:} joins \texttt{flight\_stop} and filters stop city = Dallas\\ \textbf{Model:} emits a direct flight with no stop clause \\
+    \midrule
+    \textbf{Answer-Type Mismatch} & \textbf{NL:} ``please give me the flight times ... before 8''\\ \textbf{Gold:} selects \texttt{flight\_1.departure\_time} only\\ \textbf{Model:} outputs \texttt{SELECT DISTINCT flight\_1.flight\_id ...} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Qualitative analysis of the T5 model errors on the development set.}
+  \label{tab:qualitative}
+\end{table}
+\end{landscape}
+
+\section*{Q7.}
+
+https://drive.google.com/drive/folders/1hd89J1gW2Z9rSeIufhy6YlxttwKs0qfS?usp=sharing
+
+\textcolor{gray}{TODO}
+
+
+\end{document}
